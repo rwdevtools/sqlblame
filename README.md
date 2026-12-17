@@ -1,7 +1,7 @@
 # SQL Blame
 
 **Git blame for your SQL.** An IntelliJ IDEA plugin that shows every SQL query your application executes while you
-run, debug or test it: with its real parameters, its execution time and row count, and the line of your code that
+run, debug or test it, with its real parameters, its execution time and row count, and the line of your code that
 executed it. Works for any JDBC stack (JPA / Hibernate, MyBatis, JdbcTemplate, jOOQ, plain JDBC), with no changes to
 your project and no server.
 
@@ -21,7 +21,7 @@ your project and no server.
   ([docs/explain.md](docs/explain.md)).
 - Run, Debug and test runs from the IDE, runs delegated to Gradle and Maven goal runs (`test`, `verify`,
   `spring-boot:run`), for applications on Java 8 or later.
-- **Attach SQL Blame...** loads the agent into an application that is already running, without a restart: on your
+- **Attach SQL Blame...** loads the agent into an application that is already running, without a restart, on your
   computer, in a container or on another machine through its debug port ([docs/attach.md](docs/attach.md)).
 - Nothing leaves your machine, and parameter values can be masked.
 
@@ -57,7 +57,7 @@ The plugin adds a small Java agent to the JVMs started from the IDE. The agent w
 application, records each statement with its parameters and the calling stack frames, and sends them over a local
 socket to the IDE. It also explains the first execution of each query and sends the plan along. **Attach SQL Blame...**
 loads the same agent into a running JVM, through the JDK's Attach API or a JDWP debug port. Nothing in your project
-changes: no dependency, no configuration, no build script edit.
+changes, with no dependency, no configuration and no build script edit.
 
 Runs without a JDBC driver on the class path (`META-INF/services/java.sql.Driver`) do not get the agent at all, so
 they pay nothing.
@@ -82,7 +82,7 @@ the JVM and how fast your database answers.
   database in Docker (1-1.5 ms per query) that is a few percent. Against a very fast local database it is more
   noticeable.
 - Each JVM start takes about 0.2-0.25 s for the agent to start, plus about 0.1-0.3 s while a Spring Boot application
-  loads its classes: roughly +0.3-0.5 s per test JVM in total. The agent keeps about 2 MiB more heap and 8-10 MiB
+  loads its classes, so roughly +0.3-0.5 s per test JVM in total. The agent keeps about 2 MiB more heap and 8-10 MiB
   more metaspace.
 - A test suite against Postgres in Docker / Testcontainers runs about 7-10% longer, against a very fast local
   database about 10-20% longer. Runs that execute little SQL mostly pay the startup cost.

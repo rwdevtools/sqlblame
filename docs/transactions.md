@@ -26,7 +26,7 @@ instead of opening a second one; the tab can be renamed, dragged and closed like
 without the transaction history the entry is disabled. The event list's Flags column shows the transaction rules
 (SB011-SB022) that concern a line, one icon per rule with the finding as tooltip and the rule page on a click; the
 same icons follow the header line, once per rule. Double-click a scope to open its code, or a statement to open it in
-its query tab. A query that ran in auto-commit says "Auto-commit: this statement was its own transaction."
+its query tab. A query that ran in auto-commit says "Auto-commit. This statement was its own transaction."
 
 In the Queries tab, SB011-SB022 appear in the Flags column like the other rules, groups with rolled-back executions
 get a **Rolled back** icon, and **Only rolled back** keeps only those. The Executions table shows the outcome as icon
@@ -64,7 +64,7 @@ the method that marked it, with the exception:
 ```text
 Rolled back · 19:39:25.247 · 5 ms · 2 statements · connection 3, transaction 239
 OrderValidationException: book 1 has 2 copies, 100 needed in OrderValidator.validate marked the transaction
-rollback-only; the outer commit rolled it back and threw UnexpectedRollbackException.
+rollback-only. The outer commit rolled it back and threw UnexpectedRollbackException.
 ```
 
 The event list shows the `join` of `OrderValidator.validate`, the exception that left it, the `marked` line and the
@@ -174,7 +174,7 @@ The waiting delete is read from Hibernate, not guessed from the SQL order.
 A test's own transaction is labelled "Test transaction" and its cause says "rolled back after the test, as Spring does
 unless the test has @Commit". Work handed to another thread through `@Async` or a Spring task executor or scheduler
 shows on the timeline as a task linked to the transaction it was started in ("task from thread Test worker"). It runs
-outside that transaction: its writes commit on their own and it cannot see the transaction's uncommitted rows.
+outside that transaction. Its writes commit on their own and it cannot see the transaction's uncommitted rows.
 [SB022](rules.md#sb022-write-in-a-task-started-inside-a-transaction) flags those writes.
 
 Threads started with `new Thread` or `CompletableFuture` on the common pool show as separate lanes without a link.

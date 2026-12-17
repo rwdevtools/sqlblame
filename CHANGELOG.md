@@ -76,20 +76,36 @@ SQL Blame 1.0, the first release.
 - `LazyInitializationException` with the query that loaded the entity (found through Hibernate's own table mapping),
   the end of its transaction and fix options to copy (`@EntityGraph`, `JOIN FETCH`, a transaction, a DTO
   projection), one block per association with the number of accesses. Apply with a diff preview for `@EntityGraph`
-  and the transaction; a Spring Data method the repository inherits, such as `findById`, is declared again in the
+  and the transaction. A Spring Data method the repository inherits, such as `findById`, is declared again in the
   repository interface.
 - Transactions tab: every transaction of a run on a timeline, one lane per thread, nested scopes, `@Async` methods and
   tasks of Spring's executors and schedulers (also with a `TaskDecorator`) linked to the transaction they were
-  started in, lock candidates, Spring Batch step summaries; a double-click shows the transaction's queries. The event
+  started in, lock candidates, Spring Batch step summaries. A double-click shows the transaction's queries. The event
   list has a Flags column with the transaction rules per line, and the timeline can move to a separate window while
   the details stay in SQL Blame.
 - Rules SB011-SB022 on transactions: unexpected rollback, write outside the transaction, `@Transactional` that did not
   apply, long transaction, write in a read-only transaction, `REQUIRES_NEW` in a loop, committed despite an exception,
   lazy loading after the session closed, Open Session in View, write after commit, unique violation from the flush
   order, write in a task started inside a transaction.
-- Inspection "@Transactional method called on this" for Java and Kotlin, with its own message for final methods;
-  silent where JetBrains' Spring inspection for the same call is enabled.
+- Inspection "@Transactional method called on this" for Java and Kotlin, with its own message for final methods.
+  It stays silent where JetBrains' Spring inspection for the same call is enabled.
 - Rolled back icon in the Flags column, Only rolled back filter, and the outcome in the Executions table.
 - Settings Record transaction history and Include Hibernate entity actions and flushes, both on by default. Run files
   version 4 with the transaction history (versions 1-3 still open).
 - Queries of MariaDB Connector/J 3 and of SQL Server's XA connections are captured.
+
+### Changed
+- One run per launch: the JVMs that one run or one Gradle / Maven build starts (test workers, forked JVMs, child
+  processes) form a single run. The run selector shows "· n JVMs", Processes nests the JVMs under their run, Executions
+  gets a JVM column when a group spans several JVMs, and the Transactions timeline has a lane group per JVM. Run files
+  version 5 (versions 1-4 still open).
+- Rule areas Queries, Errors and locks, Transactions and Hibernate / JPA, each with its own icon family. Flags are
+  sorted Critical first, tooltips name the area, and the rules browser, Settings and the rules filter are grouped by
+  area.
+- One Open Details action on every tab that opens details. The Flags column has no counts, and the pause banner also
+  shows in Transactions.
+- Tables: draggable dividers with a grip, columns fitted to their content until you resize one, "first (+n)" cells with
+  the full list in the tooltip, and Clear filters in one click. Rename Run and Export Run moved to Processes.
+- Shorter, plainer texts in the tool window, the rule pages and the plugin description.
+- Remote attach skips stops inside class loading and lets the application run between stops. When the application
+  exits, queued events are still sent while the writer makes progress, and a warning names what was left.

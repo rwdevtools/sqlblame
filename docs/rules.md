@@ -22,11 +22,16 @@ the history shows besides the rules is on [transactions.md](transactions.md).
 Each rule below has the same parts as its page in the IDE (**SQL Blame Rules** in the tool window's gear menu, or a
 click on a Flags icon): why it is an issue, how to fix it per stack, how SQL Blame detects it, and resources.
 
+**Areas and severity.** Every rule belongs to one of four areas, Queries (SB001-SB008), Errors and locks (SB009,
+SB010), Transactions (SB011-SB017, SB020, SB022) and Hibernate / JPA (SB018, SB019, SB021). The rules of an area share
+the shape of their icon, and a flag's tooltip starts with the area in brackets. The bar under a flag is red for
+Critical, orange for Major and grey for Minor. A query's flags are listed Critical first.
+
 ## Related SonarQube rules
 
 SonarQube checks source code, SQL Blame checks the statements that actually ran. Where a SonarQube rule covers the
 same problem, the table names it and says what SQL Blame does differently. The keys are SonarQube's rule keys, which
-the Rules page of SonarQube Server or SonarQube Cloud finds; the public site rules.sonarsource.com that used to show
+the Rules page of SonarQube Server or SonarQube Cloud finds. The public site rules.sonarsource.com that used to show
 them is no longer online.
 
 | Rule | Related SonarQube rules | What SQL Blame does differently |
@@ -41,51 +46,51 @@ transactions, errors).
 
 <!-- Generated from src/main/resources/rules/SBxxx.md by scripts/rules-doc.sh: edit those files, not the text below. -->
 
-| Id | Rule | Severity | Type |
-|---|---|---|---|
-| SB001 | N+1 select | Major | Performance |
-| SB002 | Unbatched writes | Minor | Performance |
-| SB003 | Repeated identical query | Minor | Performance |
-| SB004 | Slow query | Major | Performance |
-| SB005 | Large result set | Minor | Performance |
-| SB006 | UPDATE / DELETE without WHERE | Critical | Data safety |
-| SB007 | Leading-wildcard LIKE | Minor | Performance |
-| SB008 | Large IN list | Minor | Performance |
-| SB009 | Lock wait / deadlock | Critical | Reliability |
-| SB010 | SQL error | Major | Reliability |
-| SB011 | Unexpected rollback | Critical | Data safety |
-| SB012 | Write outside the transaction | Major | Data safety |
-| SB013 | @Transactional did not apply | Major | Reliability |
-| SB014 | Long transaction | Major | Performance |
-| SB015 | Write in a read-only transaction | Minor | Reliability |
-| SB016 | REQUIRES_NEW in a loop | Minor | Performance |
-| SB017 | Committed despite an exception | Major | Data safety |
-| SB018 | Lazy loading after the session closed | Major | Reliability |
-| SB019 | Query outside the transaction (Open Session in View) | Minor | Performance |
-| SB020 | Write after commit | Major | Data safety |
-| SB021 | Unique violation from the flush order | Major | Reliability |
-| SB022 | Write in a task started inside a transaction | Major | Data safety |
+| Id | Rule | Area | Severity | Type |
+|---|---|---|---|---|
+| SB001 | N+1 select | Queries | Major | Performance |
+| SB002 | Unbatched writes | Queries | Minor | Performance |
+| SB003 | Repeated identical query | Queries | Minor | Performance |
+| SB004 | Slow query | Queries | Major | Performance |
+| SB005 | Large result set | Queries | Minor | Performance |
+| SB006 | UPDATE / DELETE without WHERE | Queries | Critical | Data safety |
+| SB007 | Leading-wildcard LIKE | Queries | Minor | Performance |
+| SB008 | Large IN list | Queries | Minor | Performance |
+| SB009 | Lock wait / deadlock | Errors and locks | Critical | Reliability |
+| SB010 | SQL error | Errors and locks | Major | Reliability |
+| SB011 | Unexpected rollback | Transactions | Critical | Data safety |
+| SB012 | Write outside the transaction | Transactions | Major | Data safety |
+| SB013 | @Transactional did not apply | Transactions | Major | Reliability |
+| SB014 | Long transaction | Transactions | Major | Performance |
+| SB015 | Write in a read-only transaction | Transactions | Minor | Reliability |
+| SB016 | REQUIRES_NEW in a loop | Transactions | Minor | Performance |
+| SB017 | Committed despite an exception | Transactions | Major | Data safety |
+| SB018 | Lazy loading after the session closed | Hibernate / JPA | Major | Reliability |
+| SB019 | Query outside the transaction (Open Session in View) | Hibernate / JPA | Minor | Performance |
+| SB020 | Write after commit | Transactions | Major | Data safety |
+| SB021 | Unique violation from the flush order | Hibernate / JPA | Major | Reliability |
+| SB022 | Write in a task started inside a transaction | Transactions | Major | Data safety |
 
 <!-- rule SB001 -->
 ## SB001 N+1 select
 
-Severity: Major. Type: Performance. Tags: `n+1`, `jpa`, `mybatis`, `jooq`. Threshold: 5 executions (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Queries. Severity: Major. Type: Performance. Tags: `n+1`, `jpa`, `mybatis`, `jooq`. Threshold: 5 executions (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
-The application loads a list with one query and then runs one more query for every row of it: 1 + N round trips
+The application loads a list with one query and then runs one more query for every row of it, so 1 + N round trips
 where one or two would do. Each round trip pays for network latency, parsing and planning. With 200 rows that is 201
 queries. The cost grows with the data, so the problem often stays hidden in tests with a handful of rows and shows up
 in production.
 
 ### How to fix it
 
-Load what the code needs together with the list: in the same query (a join) or in one more query for all rows at once
+Load what the code needs together with the list, in the same query (a join) or in one more query for all rows at once
 (an `IN` list or a batch fetch).
 
 #### JPA / Hibernate
 
-Noncompliant: a lazy collection touched in a loop runs one SELECT per author.
+Noncompliant. A lazy collection touched in a loop runs one SELECT per author.
 
 ```java
 List<Author> authors = em.createQuery("select a from Author a", Author.class).getResultList();
@@ -94,7 +99,7 @@ for (Author author : authors) {
 }
 ```
 
-Compliant: fetch the association with the list, or let Hibernate load it in batches.
+Compliant. Fetch the association with the list, or let Hibernate load it in batches.
 
 ```java
 em.createQuery("select distinct a from Author a join fetch a.books", Author.class).getResultList();
@@ -106,13 +111,13 @@ private List<Book> books;
 
 #### Spring Data
 
-Noncompliant: one `findById` per id.
+Noncompliant. One `findById` per id.
 
 ```java
 ids.forEach(id -> repository.findById(id));
 ```
 
-Compliant: one query for all ids, or an entity graph on the repository method.
+Compliant. One query for all ids, or an entity graph on the repository method.
 
 ```java
 repository.findAllById(ids);
@@ -123,13 +128,13 @@ List<Author> findAll();
 
 #### MyBatis
 
-Noncompliant: a nested select runs once per parent row.
+Noncompliant. A nested select runs once per parent row.
 
 ```xml
 <collection property="books" column="id" select="selectBooksByAuthor"/>
 ```
 
-Compliant: a nested result map over one join.
+Compliant. A nested result map over one join.
 
 ```xml
 <collection property="books" ofType="Book" resultMap="bookResult" columnPrefix="book_"/>
@@ -137,7 +142,7 @@ Compliant: a nested result map over one join.
 
 #### jOOQ
 
-Noncompliant: one `fetch` per parent row.
+Noncompliant. One `fetch` per parent row.
 
 ```java
 for (AuthorRecord author : ctx.selectFrom(AUTHOR).fetch()) {
@@ -145,7 +150,7 @@ for (AuthorRecord author : ctx.selectFrom(AUTHOR).fetch()) {
 }
 ```
 
-Compliant: the children in the same query with `multiset`.
+Compliant. The children in the same query with `multiset`.
 
 ```java
 ctx.select(AUTHOR.NAME,
@@ -168,7 +173,9 @@ All of those executions are marked.
 Code analyzers look for a query call inside a loop in the source. SQL Blame works from the executions, so it also
 finds the loops the ORM runs for you (lazy loading, nested selects) and stays silent when a loop runs only once.
 
-Limits: outside an exact transaction (auto-commit bursts, older agents) the rule needs twice the threshold. Executions
+#### Limits
+
+Outside an exact transaction (auto-commit bursts, older agents) the rule needs twice the threshold. Executions
 without application code in the call path are not counted. With masked parameter values the values cannot be
 compared, so the rule stays silent. The same values repeated are SB003, not SB001. Batches never count.
 
@@ -182,7 +189,7 @@ compared, so the rule stays silent. The same values repeated are SB003, not SB00
 <!-- rule SB002 -->
 ## SB002 Unbatched writes
 
-Severity: Minor. Type: Performance. Tags: `batch`, `jdbc`, `jpa`, `spring-batch`. Threshold: 10 executions (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Queries. Severity: Minor. Type: Performance. Tags: `batch`, `jdbc`, `jpa`, `spring-batch`. Threshold: 10 executions (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
@@ -197,14 +204,14 @@ loop.
 
 #### JPA / Hibernate
 
-Noncompliant: `IDENTITY` ids turn insert batching off, because Hibernate must run each INSERT to learn the id.
+Noncompliant. `IDENTITY` ids turn insert batching off, because Hibernate must run each INSERT to learn the id.
 
 ```java
 @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
 private Long id;
 ```
 
-Compliant: sequence ids with an allocation size, plus a batch size with ordered inserts and updates.
+Compliant. Sequence ids with an allocation size, plus a batch size with ordered inserts and updates.
 
 ```java
 @Id @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "book_seq")
@@ -219,13 +226,13 @@ private Long id;
 
 #### Spring Data
 
-Noncompliant: one `save` per item.
+Noncompliant. One `save` per item.
 
 ```java
 items.forEach(repository::save);
 ```
 
-Compliant: `saveAll`, with the Hibernate batch size above.
+Compliant. `saveAll`, with the Hibernate batch size above.
 
 ```java
 repository.saveAll(items);
@@ -233,7 +240,7 @@ repository.saveAll(items);
 
 #### JdbcTemplate
 
-Noncompliant: one `update` per row.
+Noncompliant. One `update` per row.
 
 ```java
 for (Book book : books) {
@@ -241,7 +248,7 @@ for (Book book : books) {
 }
 ```
 
-Compliant: `batchUpdate` with a batch size.
+Compliant. `batchUpdate` with a batch size.
 
 ```java
 jdbc.batchUpdate("insert into book (id, title) values (?, ?)", books, 500,
@@ -250,13 +257,13 @@ jdbc.batchUpdate("insert into book (id, title) values (?, ?)", books, 500,
 
 #### MyBatis
 
-Noncompliant: one mapper call per row in a default (simple) session.
+Noncompliant. One mapper call per row in a default (simple) session.
 
 ```java
 books.forEach(bookMapper::insert);
 ```
 
-Compliant: a batch session, which sends the statements on `flushStatements` or `commit`.
+Compliant. A batch session, which sends the statements on `flushStatements` or `commit`.
 
 ```java
 try (SqlSession session = sqlSessionFactory.openSession(ExecutorType.BATCH)) {
@@ -268,13 +275,13 @@ try (SqlSession session = sqlSessionFactory.openSession(ExecutorType.BATCH)) {
 
 #### jOOQ
 
-Noncompliant: one `execute` per record.
+Noncompliant. One `execute` per record.
 
 ```java
 records.forEach(record -> ctx.insertInto(BOOK).set(record).execute());
 ```
 
-Compliant: one batch for all records.
+Compliant. One batch for all records.
 
 ```java
 ctx.batchInsert(records).execute();
@@ -282,13 +289,13 @@ ctx.batchInsert(records).execute();
 
 #### Spring Batch
 
-Noncompliant: an `ItemWriter` that writes the chunk item by item.
+Noncompliant. An `ItemWriter` that writes the chunk item by item.
 
 ```java
 ItemWriter<Book> writer = chunk -> chunk.forEach(book -> jdbc.update(INSERT_BOOK, book.id(), book.title()));
 ```
 
-Compliant: a batching writer sends one JDBC batch per chunk.
+Compliant. A batching writer sends one JDBC batch per chunk.
 
 ```java
 new JdbcBatchItemWriterBuilder<Book>()
@@ -313,7 +320,9 @@ SonarQube's S6912 flags a `Statement` executed in a loop. SQL Blame sees the exe
 writes an ORM sends one by one (`IDENTITY` ids, no batch size) and loops over a `PreparedStatement`, and it ignores
 loops that run once.
 
-Limits: executions without application code in the call path are not counted, and different statements never add up.
+#### Limits
+
+Executions without application code in the call path are not counted, and different statements never add up.
 The same write with the same values every time (a set-based `INSERT ... SELECT` run once per test, a retry) is not a
 loop over rows and is not marked. With masked parameter values the values cannot be compared, so the rule stays
 silent.
@@ -325,13 +334,13 @@ silent.
 - [MyBatis: Java API, SqlSessionFactory](https://mybatis.org/mybatis-3/java-api.html)
 - [jOOQ manual: Batch execution](https://www.jooq.org/doc/latest/manual/sql-execution/batch-execution/)
 - [Spring Batch: Database item readers and writers](https://docs.spring.io/spring-batch/reference/readers-and-writers/database.html)
-- Related rules: SonarQube rule `java:S6912` (batch processing in JDBC), which
+- Related rule. SonarQube rule `java:S6912` (batch processing in JDBC), which
   flags a `java.sql.Statement` executed in a loop.
 
 <!-- rule SB003 -->
 ## SB003 Repeated identical query
 
-Severity: Minor. Type: Performance. Tags: `transaction`, `jpa`, `cache`. No threshold.
+Area: Queries. Severity: Minor. Type: Performance. Tags: `transaction`, `jpa`, `cache`. No threshold.
 
 ### Why is this an issue?
 
@@ -341,11 +350,11 @@ two layers that load the same data without knowing about each other.
 
 ### How to fix it
 
-Keep the first result: pass it down instead of loading it again, or cache it for the transaction or longer.
+Keep the first result. Pass it down instead of loading it again, or cache it for the transaction or longer.
 
 #### JPA / Hibernate
 
-Noncompliant: a query by id runs SQL every time, even for an entity that is already loaded.
+Noncompliant. A query by id runs SQL every time, even for an entity that is already loaded.
 
 ```java
 Author a = em.createQuery("select a from Author a where a.id = :id", Author.class)
@@ -354,7 +363,7 @@ Author b = em.createQuery("select a from Author a where a.id = :id", Author.clas
     .setParameter("id", id).getSingleResult();
 ```
 
-Compliant: `find` returns the entity from the persistence context without SQL the second time.
+Compliant. `find` returns the entity from the persistence context without SQL the second time.
 
 ```java
 Author a = em.find(Author.class, id);
@@ -363,13 +372,13 @@ Author b = em.find(Author.class, id); // no SQL
 
 #### Spring
 
-Noncompliant: two services load the same reference data in one request.
+Noncompliant. Two services load the same reference data in one request.
 
 ```java
 Country country = countryRepository.findByCode(code); // in OrderService and again in InvoiceService
 ```
 
-Compliant: load it once and pass it on, or cache data that rarely changes.
+Compliant. Load it once and pass it on, or cache data that rarely changes.
 
 ```java
 @Cacheable("countries")
@@ -380,7 +389,7 @@ public Country country(String code) {
 
 #### JdbcTemplate
 
-Noncompliant: the same lookup inside a loop over items that share a value.
+Noncompliant. The same lookup inside a loop over items that share a value.
 
 ```java
 for (Order order : orders) {
@@ -388,7 +397,7 @@ for (Order order : orders) {
 }
 ```
 
-Compliant: query once, before the loop.
+Compliant. Query once, before the loop.
 
 ```java
 String name = jdbc.queryForObject("select name from customer where id = ?", String.class, customerId);
@@ -405,7 +414,9 @@ SQL Blame marks a repeated query when all of these hold:
 
 All of those executions are marked.
 
-Limits: only inside a transaction. In auto-commit mode each statement may see the changes of other sessions, so a
+#### Limits
+
+Only inside a transaction. In auto-commit mode each statement may see the changes of other sessions, so a
 repeat can be intended (polling, for example). SELECTs whose result changes by itself (`nextval`, `NEXT VALUE FOR`,
 `random()`, `now()`, `uuid()`, advisory locks and similar) are left out. Masked, truncated or uncaptured values,
 batches and failed executions are not compared.
@@ -418,7 +429,7 @@ batches and failed executions are not compared.
 <!-- rule SB004 -->
 ## SB004 Slow query
 
-Severity: Major. Type: Performance. Tags: `index`, `sql`. Threshold: 100 ms (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Queries. Severity: Major. Type: Performance. Tags: `index`, `sql`. Threshold: 100 ms (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
@@ -428,20 +439,20 @@ queue behind them.
 
 ### How to fix it
 
-Open the query in an SQL console (Open in SQL Scratch) and look at its plan: `EXPLAIN ANALYZE` on PostgreSQL,
+Open the query in an SQL console (Open in SQL Scratch) and look at its plan with `EXPLAIN ANALYZE` on PostgreSQL,
 `EXPLAIN ANALYZE` or `EXPLAIN` on MySQL, the actual execution plan on SQL Server. Typical causes are a missing index on
 a filtered or joined column, a function on an indexed column, a large sort without an index, or too much data
 (see SB005).
 
 #### SQL
 
-Noncompliant: a function on the indexed column stops the database from using the index.
+Noncompliant. A function on the indexed column stops the database from using the index.
 
 ```sql
 select * from customer where lower(email) = ?
 ```
 
-Compliant: compare the column itself, or index the expression.
+Compliant. Compare the column itself, or index the expression.
 
 ```sql
 create index customer_email_lower on customer (lower(email));
@@ -450,13 +461,13 @@ select * from customer where lower(email) = ?
 
 #### JPA / Hibernate
 
-Noncompliant: sorting a large table by a column without an index.
+Noncompliant. Sorting a large table by a column without an index.
 
 ```java
 em.createQuery("select i from Invoice i order by i.createdAt desc", Invoice.class).setMaxResults(20).getResultList();
 ```
 
-Compliant: an index matching the order, declared on the entity (or in the migration).
+Compliant. An index matching the order, declared on the entity (or in the migration).
 
 ```java
 @Entity
@@ -466,13 +477,15 @@ class Invoice { /* ... */ }
 
 ### How SQL Blame detects it
 
-The execution took at least 100 ms, measured around the JDBC call in the application: database time plus network
+The execution took at least 100 ms, measured around the JDBC call in the application, so database time plus network
 time. For a batch the whole batch is measured, and the issue names the number of statements in it.
 
 Execution time is not visible in the source. SQL Blame measures every execution, so the result depends on the data and
-the database of the run: the same query can be fast in a test and slow in production.
+the database of the run. The same query can be fast in a test and slow in production.
 
-Limits: the time includes the network and the JDBC driver, and the first execution of a statement can be slower
+#### Limits
+
+The time includes the network and the JDBC driver, and the first execution of a statement can be slower
 (connection setup, plan caching). Rows fetched lazily after the call returns are not part of the measured time.
 
 ### Resources
@@ -484,7 +497,7 @@ Limits: the time includes the network and the JDBC driver, and the first executi
 <!-- rule SB005 -->
 ## SB005 Large result set
 
-Severity: Minor. Type: Performance. Tags: `paging`, `memory`, `sql`. Threshold: 1,000 rows (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Queries. Severity: Minor. Type: Performance. Tags: `paging`, `memory`, `sql`. Threshold: 1,000 rows (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
@@ -499,13 +512,13 @@ every row is needed.
 
 #### JPA / Hibernate
 
-Noncompliant: all rows are loaded to count them in Java.
+Noncompliant. All rows are loaded to count them in Java.
 
 ```java
 int open = em.createQuery("select i from Invoice i where i.open = true", Invoice.class).getResultList().size();
 ```
 
-Compliant: count in the database.
+Compliant. Count in the database.
 
 ```java
 long open = em.createQuery("select count(i) from Invoice i where i.open = true", Long.class).getSingleResult();
@@ -513,13 +526,13 @@ long open = em.createQuery("select count(i) from Invoice i where i.open = true",
 
 #### Spring Data
 
-Noncompliant: `findAll` to show one page.
+Noncompliant. `findAll` to show one page.
 
 ```java
 List<Invoice> invoices = repository.findAll();
 ```
 
-Compliant: a `Pageable`, or a `Slice` when the total count is not needed.
+Compliant. A `Pageable`, or a `Slice` when the total count is not needed.
 
 ```java
 Page<Invoice> page = repository.findAll(PageRequest.of(0, 20, Sort.by("createdAt").descending()));
@@ -527,13 +540,13 @@ Page<Invoice> page = repository.findAll(PageRequest.of(0, 20, Sort.by("createdAt
 
 #### JdbcTemplate
 
-Noncompliant: the whole table in one list.
+Noncompliant. The whole table in one list.
 
 ```java
 List<Row> rows = jdbc.query("select * from event", rowMapper);
 ```
 
-Compliant: a fetch size and row-by-row processing when every row is needed.
+Compliant. A fetch size and row-by-row processing when every row is needed.
 
 ```java
 jdbc.setFetchSize(500);
@@ -542,13 +555,13 @@ jdbc.query("select * from event", (RowCallbackHandler) rs -> process(rs));
 
 #### Spring Batch
 
-Noncompliant: a reader that loads the whole table into a list.
+Noncompliant. A reader that loads the whole table into a list.
 
 ```java
 new ListItemReader<>(jdbc.query("select * from event", rowMapper));
 ```
 
-Compliant: a paging or cursor reader.
+Compliant. A paging or cursor reader.
 
 ```java
 new JdbcPagingItemReaderBuilder<Event>()
@@ -565,21 +578,23 @@ LIMIT" when the SELECT has neither at its top level.
 From the SQL alone the size of a result can only be guessed (`SELECT *`, a missing `WHERE`). SQL Blame counts the
 rows read, so it also finds large results of filtered queries and stays silent for small tables.
 
-Limits: only rows read through `ResultSet#next` count. When the agent reports no row count, the rule is silent. The
-rule counts rows, not columns: a `SELECT *` with few rows is not marked.
+#### Limits
+
+Only rows read through `ResultSet#next` count. When the agent reports no row count, the rule is silent. The
+rule counts rows, not columns, so a `SELECT *` with few rows is not marked.
 
 ### Resources
 
 - [Spring Data JPA: Paging and sorting](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html#repositories.special-parameters)
 - [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/current/queries-limit.html)
 - [Spring Batch: Database item readers and writers](https://docs.spring.io/spring-batch/reference/readers-and-writers/database.html)
-- Related rules: SonarQube rules `java:S6905` (SQL queries should retrieve only
+- Related rules. SonarQube rules `java:S6905` (SQL queries should retrieve only
   the necessary fields) and `plsql:S1499` for PL/SQL (`SELECT *`) look at the columns, SB005 looks at the rows.
 
 <!-- rule SB006 -->
 ## SB006 UPDATE / DELETE without WHERE
 
-Severity: Critical. Type: Data safety. Tags: `sql`, `data-loss`. No threshold.
+Area: Queries. Severity: Critical. Type: Data safety. Tags: `sql`, `data-loss`. No threshold.
 
 ### Why is this an issue?
 
@@ -593,13 +608,13 @@ Add the condition. If changing or removing every row is intended, make that visi
 
 #### SQL
 
-Noncompliant: every account is blocked.
+Noncompliant. Every account is blocked.
 
 ```sql
 update account set blocked = true
 ```
 
-Compliant: only the account meant.
+Compliant. Only the account meant.
 
 ```sql
 update account set blocked = true where id = ?
@@ -607,7 +622,7 @@ update account set blocked = true where id = ?
 
 #### Spring Data
 
-Noncompliant: a modifying query that lost its condition.
+Noncompliant. A modifying query that lost its condition.
 
 ```java
 @Modifying
@@ -615,7 +630,7 @@ Noncompliant: a modifying query that lost its condition.
 int block(@Param("id") long id);
 ```
 
-Compliant: the condition uses the parameter.
+Compliant. The condition uses the parameter.
 
 ```java
 @Modifying
@@ -625,13 +640,13 @@ int block(@Param("id") long id);
 
 #### JdbcTemplate
 
-Noncompliant: a cleanup that deletes everything instead of the expired rows.
+Noncompliant. A cleanup that deletes everything instead of the expired rows.
 
 ```java
 jdbc.update("delete from session");
 ```
 
-Compliant: the condition, or a named method when emptying the table is the point.
+Compliant. The condition, or a named method when emptying the table is the point.
 
 ```java
 jdbc.update("delete from session where expires_at < ?", now);
@@ -644,10 +659,12 @@ To empty a table on purpose, `TRUNCATE` states the intent, but it commits implic
 An UPDATE or DELETE (also after `WITH ...`) has no `WHERE` at the level of the statement itself. A WHERE inside a subquery does not count. Every statement of a `Statement` batch is checked.
 
 Source checks see the SQL written in the code. SQL Blame checks the SQL that ran, so it also sees statements built at
-run time and the SQL that frameworks generate: Spring Data's `deleteAllInBatch` runs `delete from <table>` and is
+run time and the SQL that frameworks generate. Spring Data's `deleteAllInBatch` runs `delete from <table>` and is
 marked too.
 
-Limits: `TRUNCATE` is not marked, nor `WHERE CURRENT OF`, nor an UPDATE or DELETE with a `JOIN` at the top level
+#### Limits
+
+`TRUNCATE` is not marked, nor `WHERE CURRENT OF`, nor an UPDATE or DELETE with a `JOIN` at the top level
 (MySQL and SQL Server syntax, where the join restricts the rows), nor a SQL Server temporary table (`#name`). Only the
 first statement of a text with several statements is checked.
 
@@ -655,14 +672,14 @@ first statement of a text with several statements is checked.
 
 - [PostgreSQL: DELETE](https://www.postgresql.org/docs/current/sql-delete.html)
 - [MySQL: TRUNCATE TABLE](https://dev.mysql.com/doc/refman/8.4/en/truncate-table.html)
-- Related rules: SonarQube rule S1590, UPDATE and DELETE statements should contain WHERE clauses
+- Related rule. SonarQube rule S1590 (UPDATE and DELETE statements should contain WHERE clauses)
   (`plsql:S1590`, `tsql:S1590`).
   The T-SQL version exempts temporary tables, as SB006 does.
 
 <!-- rule SB007 -->
 ## SB007 Leading-wildcard LIKE
 
-Severity: Minor. Type: Performance. Tags: `index`, `sql`. No threshold.
+Area: Queries. Severity: Minor. Type: Performance. Tags: `index`, `sql`. No threshold.
 
 ### Why is this an issue?
 
@@ -672,19 +689,19 @@ query gets slower as the table grows.
 
 ### How to fix it
 
-Search by prefix where that is enough. For "contains" searches use the database's text search: a trigram index
+Search by prefix where that is enough. For "contains" searches use the database's text search, a trigram index
 (`pg_trgm` with a GIN index) or full-text search on PostgreSQL, a FULLTEXT index on MySQL, full-text search on SQL
 Server, or a search engine.
 
 #### SQL
 
-Noncompliant: a "contains" search.
+Noncompliant. A "contains" search.
 
 ```sql
 select * from book where title like '%' || ? || '%'
 ```
 
-Compliant: a prefix search, which can use an index on `title`.
+Compliant. A prefix search, which can use an index on `title`.
 
 ```sql
 select * from book where title like ? || '%'
@@ -692,13 +709,13 @@ select * from book where title like ? || '%'
 
 #### JPA / Spring Data
 
-Noncompliant: `Containing` and `EndingWith` derive patterns that start with `%`.
+Noncompliant. `Containing` and `EndingWith` derive patterns that start with `%`.
 
 ```java
 List<Book> findByTitleContaining(String part);
 ```
 
-Compliant: `StartingWith`, or a native query against a text search index.
+Compliant. `StartingWith`, or a native query against a text search index.
 
 ```java
 List<Book> findByTitleStartingWith(String prefix);
@@ -706,7 +723,7 @@ List<Book> findByTitleStartingWith(String prefix);
 
 #### PostgreSQL
 
-Compliant when a "contains" search is required: a trigram index serves `LIKE '%...%'`.
+Compliant when a "contains" search is required. A trigram index serves `LIKE '%...%'`.
 
 ```sql
 create extension if not exists pg_trgm;
@@ -722,7 +739,9 @@ first part of `'%' || ...`.
 In the source a pattern is visible only when it is a literal. SQL Blame sees the bound values, so it also finds
 patterns built in Java and the patterns that Spring Data derives.
 
-Limits: masked values are not checked. A pattern built in a way SQL Blame does not follow (another function, a
+#### Limits
+
+Masked values are not checked. A pattern built in a way SQL Blame does not follow (another function, a
 column) is not checked. A trigram index makes such a search fast, but the rule still marks it.
 
 ### Resources
@@ -734,13 +753,13 @@ column) is not checked. A trigram index makes such a search fast, but the rule s
 <!-- rule SB008 -->
 ## SB008 Large IN list
 
-Severity: Minor. Type: Performance. Tags: `sql`, `jpa`, `statement-cache`. Threshold: 100 elements (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Queries. Severity: Minor. Type: Performance. Tags: `sql`, `jpa`, `statement-cache`. Threshold: 100 elements (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
 A long `IN (...)` list makes a large statement that the database parses and plans every time. When the number of
 elements changes from call to call, every length is a different statement, so the statement caches of the driver and
-the database fill up with copies. Some databases also have hard limits: Oracle allows 1 000 expressions in a list, and
+the database fill up with copies. Some databases also have hard limits. Oracle allows 1 000 expressions in a list, and
 SQL Server rejects a request with more than 2 100 parameters (error 8003).
 
 ### How to fix it
@@ -749,13 +768,13 @@ Pass the values in one parameter, join against them, or select them with a subqu
 
 #### SQL (PostgreSQL)
 
-Noncompliant: one placeholder per id.
+Noncompliant. One placeholder per id.
 
 ```sql
 select * from book where id in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ...)
 ```
 
-Compliant: one array parameter.
+Compliant. One array parameter.
 
 ```sql
 select * from book where id = any(?)
@@ -763,13 +782,13 @@ select * from book where id = any(?)
 
 #### JdbcTemplate
 
-Noncompliant: a named parameter expanded into one placeholder per element.
+Noncompliant. A named parameter expanded into one placeholder per element.
 
 ```java
 named.query("select * from book where id in (:ids)", Map.of("ids", ids), rowMapper);
 ```
 
-Compliant: the array as one parameter (PostgreSQL).
+Compliant. The array as one parameter (PostgreSQL).
 
 ```java
 jdbc.query("select * from book where id = any(?)", rowMapper, (Object) ids.toArray(new Long[0]));
@@ -777,13 +796,13 @@ jdbc.query("select * from book where id = any(?)", rowMapper, (Object) ids.toArr
 
 #### JPA / Hibernate
 
-Noncompliant: a list parameter with a different length every time.
+Noncompliant. A list parameter with a different length every time.
 
 ```java
 em.createQuery("select b from Book b where b.id in :ids", Book.class).setParameter("ids", ids);
 ```
 
-Compliant: a subquery or join that selects the rows in the database. For lists that must stay, padding keeps the
+Compliant. A subquery or join that selects the rows in the database. For lists that must stay, padding keeps the
 statement cache small.
 
 ```java
@@ -798,7 +817,9 @@ An `IN (...)` list of values in the executed SQL has at least 100 elements. `IN 
 In the source the list is one parameter (`in (:ids)`). SQL Blame sees the executed SQL after the framework expanded
 it, so it knows how long the list was.
 
-Limits: only value lists in the SQL text count, and an array parameter is one value.
+#### Limits
+
+Only value lists in the SQL text count, and an array parameter is one value.
 
 ### Resources
 
@@ -810,11 +831,11 @@ Limits: only value lists in the SQL text count, and an array parameter is one va
 <!-- rule SB009 -->
 ## SB009 Lock wait / deadlock
 
-Severity: Critical. Type: Reliability. Tags: `locking`, `transaction`, `concurrency`. No threshold.
+Area: Errors and locks. Severity: Critical. Type: Reliability. Tags: `locking`, `transaction`, `concurrency`. No threshold.
 
 ### Why is this an issue?
 
-The statement failed because of a conflict with another transaction: a deadlock (the database rolled back one of the
+The statement failed because of a conflict with another transaction, a deadlock (the database rolled back one of the
 two), a lock wait that timed out, or a serialization failure. Such errors depend on timing. They show up under load
 and are hard to reproduce, so a single one in a test run is worth a look.
 
@@ -826,7 +847,7 @@ calls out of transactions. Retry the whole transaction on deadlocks and serializ
 
 #### Spring
 
-Noncompliant: a remote call inside the transaction keeps the row locks for its whole duration.
+Noncompliant. A remote call inside the transaction keeps the row locks for its whole duration.
 
 ```java
 @Transactional
@@ -837,7 +858,7 @@ public void pay(long orderId) {
 }
 ```
 
-Compliant: the remote call outside, a short transaction, retried on a conflict.
+Compliant. The remote call outside, a short transaction, retried on a conflict.
 
 ```java
 public void pay(long orderId) {
@@ -848,7 +869,7 @@ public void pay(long orderId) {
 
 #### SQL
 
-Noncompliant: two transactions update the same rows in opposite order.
+Noncompliant. Two transactions update the same rows in opposite order.
 
 ```sql
 -- transaction 1                              -- transaction 2
@@ -858,7 +879,7 @@ update account set balance = balance + 10     update account set balance = balan
   where id = 2;                                 where id = 1;
 ```
 
-Compliant: every transaction locks the rows in the same order (here by id) before it changes them.
+Compliant. Every transaction locks the rows in the same order (here by id) before it changes them.
 
 ```sql
 select id from account where id in (1, 2) order by id for update;
@@ -877,18 +898,20 @@ The execution failed with one of these codes:
 | MySQL / MariaDB | 1205 | ER_LOCK_WAIT_TIMEOUT |
 | Oracle | ORA-00060 | deadlock detected while waiting for resource |
 | Oracle | ORA-00054 | resource busy and acquire with NOWAIT specified or timeout expired |
-| Oracle | ORA-30006 | resource busy; acquire with WAIT timeout expired |
+| Oracle | ORA-30006 | resource busy and acquire with WAIT timeout expired |
 | SQL Server | 1205 | transaction was deadlocked and chosen as the deadlock victim |
 | SQL Server | 1222 | lock request time out period exceeded |
 | H2 | error code 50200 | LOCK_TIMEOUT_1 (H2 deadlocks, DEADLOCK_1, report 40001) |
 
 Vendor codes are only trusted together with the driver they belong to (exception class `com.mysql.` or
 `org.mariadb.`, `com.microsoft.sqlserver.` or `net.sourceforge.jtds.`, `org.h2.`, or the `ORA-nnnnn` text of an Oracle
-message), because the same number means something else elsewhere: MySQL 1222 is a column count error.
+message), because the same number means something else elsewhere. MySQL 1222 is a column count error.
 
-Lock conflicts cannot be found in the source: they happen only when transactions overlap.
+Lock conflicts cannot be found in the source because they happen only when transactions overlap.
 
-Limits: a MariaDB lock wait timeout reported as SQLState HY000 by a driver that throws plain `java.sql` exceptions is
+#### Limits
+
+A MariaDB lock wait timeout reported as SQLState HY000 by a driver that throws plain `java.sql` exceptions is
 not recognized and is reported as SB010.
 
 ### Resources
@@ -904,22 +927,22 @@ not recognized and is reported as SB010.
 <!-- rule SB010 -->
 ## SB010 SQL error
 
-Severity: Major. Type: Reliability. Tags: `error`, `transaction`. No threshold.
+Area: Errors and locks. Severity: Major. Type: Reliability. Tags: `error`, `transaction`. No threshold.
 
 ### Why is this an issue?
 
 The statement failed. Even when the application catches the exception, a failed statement usually spoils the
-transaction it ran in: PostgreSQL rejects every further statement until the rollback, and Spring marks the transaction
+transaction it ran in. PostgreSQL rejects every further statement until the rollback, and Spring marks the transaction
 rollback-only. An error that is caught and logged can hide data that was never written.
 
 ### How to fix it
 
-Read the error in the detail. The SQLState class says where to look: class 23 (constraint violation) usually means a
+Read the error in the detail. The SQLState class says where to look. Class 23 (constraint violation) usually means a
 missing check before the write or a race between two writers. Class 42 means a typo or a schema that does not match the code, 57014 is a statement timeout or cancel, and class 08 is a lost connection.
 
 #### SQL (PostgreSQL)
 
-Noncompliant: check, then insert. A concurrent writer can insert the same key between the two statements (SQLState
+Noncompliant. Check, then insert. A concurrent writer can insert the same key between the two statements (SQLState
 23505).
 
 ```sql
@@ -927,7 +950,7 @@ select count(*) from tag where name = ?;
 insert into tag (name) values (?);
 ```
 
-Compliant: one statement that handles the conflict.
+Compliant. One statement that handles the conflict.
 
 ```sql
 insert into tag (name) values (?) on conflict (name) do nothing;
@@ -935,7 +958,7 @@ insert into tag (name) values (?) on conflict (name) do nothing;
 
 #### Spring
 
-Noncompliant: an exception swallowed inside the transaction, which is already broken.
+Noncompliant. An exception swallowed inside the transaction, which is already broken.
 
 ```java
 @Transactional
@@ -946,7 +969,7 @@ public void importAll(List<Tag> tags) {
 }
 ```
 
-Compliant: avoid the error in SQL (above), or give each item its own transaction.
+Compliant. Avoid the error in SQL (above), or give each item its own transaction.
 
 ```java
 for (Tag tag : tags) {
@@ -958,7 +981,7 @@ for (Tag tag : tags) {
 ### How SQL Blame detects it
 
 The execution threw an exception that is not a lock conflict (SB009). The issue names the class of the error from its
-SQLState: integrity constraint violation (23), syntax error or undefined object (42), statement canceled or timed out
+SQLState, such as integrity constraint violation (23), syntax error or undefined object (42), statement canceled or timed out
 (57014), connection error (08), data exception (22), transaction rolled back (40), invalid transaction state (25),
 feature not supported (0A), otherwise the exception's class name.
 
@@ -974,7 +997,7 @@ application catches and hides.
 <!-- rule SB011 -->
 ## SB011 Unexpected rollback
 
-Severity: Critical. Type: Data safety. Tags: `transaction`, `spring`, `rollback`. No threshold.
+Area: Transactions. Severity: Critical. Type: Data safety. Tags: `transaction`, `spring`, `rollback`. No threshold.
 
 ### Why is this an issue?
 
@@ -986,11 +1009,11 @@ transaction is lost, including the writes the caller made after catching the exc
 ### How to fix it
 
 Decide which work belongs together. If the inner work may fail without spoiling the rest, give it a transaction of
-its own; if it may not, let the exception reach the top instead of catching it.
+its own. If it may not, let the exception reach the top instead of catching it.
 
 #### Spring
 
-Noncompliant: the caller catches the exception of a joined method and expects its own writes to commit.
+Noncompliant. The caller catches the exception of a joined method and expects its own writes to commit.
 
 ```java
 @Transactional
@@ -1005,14 +1028,14 @@ public void importOrders(List<Order> orders) {
 }
 ```
 
-Compliant: each order in its own transaction, so one failure does not mark the others.
+Compliant. Each order in its own transaction, so one failure does not mark the others.
 
 ```java
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public void save(Order order) { ... }
 ```
 
-Compliant as well: validate before writing, so nothing fails inside the transaction.
+Compliant as well. Validate before writing, so nothing fails inside the transaction.
 
 ```java
 List<Order> valid = orders.stream().filter(validator::isValid).toList();
@@ -1021,7 +1044,7 @@ valid.forEach(orderService::save);
 
 #### TransactionTemplate
 
-Noncompliant: an inner template joins and marks the outer transaction.
+Noncompliant. An inner template joins and marks the outer transaction.
 
 ```java
 outer.executeWithoutResult(status -> {
@@ -1030,7 +1053,7 @@ outer.executeWithoutResult(status -> {
 });
 ```
 
-Compliant: the inner template starts its own transaction.
+Compliant. The inner template starts its own transaction.
 
 ```java
 inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -1040,20 +1063,24 @@ inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
 SQL Blame marks every statement of a transaction when all of these hold:
 
-- the scope that began the transaction ended with a commit call; for CDI `@Transactional`, the method that began it
+- the scope that began the transaction ended with a commit call (for CDI `@Transactional`, the method that began it
   returned without an exception that rolls back (a CDI interceptor rolls a marked transaction back itself, without
-  trying the commit and without telling the caller)
+  trying the commit and without telling the caller))
 - the transaction was marked rollback-only and rolled back instead of committing
-- the mark came from a participant: a joined scope that rolled back, or `setRollbackOnly()` called in an inner scope,
+- the mark came from a participant, a joined scope that rolled back, or `setRollbackOnly()` called in an inner scope,
   or the commit threw `UnexpectedRollbackException`
 
 The issue says who marked the transaction, with which exception and where.
 
-Not marked: a rollback the code asked for, a transaction marked rollback-only in its own outermost scope (for
-example `status.setRollbackOnly()` in a `TransactionTemplate` callback, which rolls back quietly; Spring Batch 6
+#### Not marked
+
+A rollback the code asked for, a transaction marked rollback-only in its own outermost scope (for
+example `status.setRollbackOnly()` in a `TransactionTemplate` callback, which rolls back quietly, and Spring Batch 6
 does the same with a chunk whose write failed), and test transactions rolled back after the test.
 
-Limits: needs the transaction history (Settings | Tools | SQL Blame). Statements beyond the 10 000 kept per
+#### Limits
+
+Needs the transaction history (Settings | Tools | SQL Blame). Statements beyond the 10 000 kept per
 transaction are not marked.
 
 ### Resources
@@ -1064,7 +1091,7 @@ transaction are not marked.
 <!-- rule SB012 -->
 ## SB012 Write outside the transaction
 
-Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `spring-batch`. No threshold.
+Area: Transactions. Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `spring-batch`. No threshold.
 
 ### Why is this an issue?
 
@@ -1080,7 +1107,7 @@ through Spring (`DataSourceUtils`, `JdbcTemplate`, JPA) so it joins the transact
 
 #### Spring Batch
 
-Noncompliant: the step's transaction manager does not manage the writer's database.
+Noncompliant. The step's transaction manager does not manage the writer's database.
 
 ```java
 @Bean
@@ -1092,7 +1119,7 @@ Step importStep(JobRepository jobRepository, JdbcBatchItemWriter<Order> writer) 
 }
 ```
 
-Compliant: the chunk transaction is the writer's database transaction.
+Compliant. The chunk transaction is the writer's database transaction.
 
 ```java
 .<Order, Order>chunk(100, new DataSourceTransactionManager(ordersDataSource))
@@ -1100,7 +1127,7 @@ Compliant: the chunk transaction is the writer's database transaction.
 
 #### Spring
 
-Noncompliant: a connection taken from the `DataSource` directly, outside Spring's transaction.
+Noncompliant. A connection taken from the `DataSource` directly, outside Spring's transaction.
 
 ```java
 @Transactional
@@ -1112,7 +1139,7 @@ public void archive(long id) {
 }
 ```
 
-Compliant: `JdbcTemplate` uses the transaction's connection.
+Compliant. `JdbcTemplate` uses the transaction's connection.
 
 ```java
 @Transactional
@@ -1126,17 +1153,21 @@ public void archive(long id) {
 SQL Blame marks an INSERT, UPDATE, DELETE or MERGE when all of these hold:
 
 - the connection was in auto-commit mode when the statement ran
-- a scope with a transaction was the innermost scope on the thread: Spring's, a Spring Batch chunk, or a JTA
-  transaction (standalone, begun by a CDI `@Transactional` interceptor, or through Spring's `JtaTransactionManager`)
-- the statement did not run in an after-commit or after-completion callback (rule SB020 covers those); a JTA
+- a scope with a transaction was the innermost scope on the thread (Spring's, a Spring Batch chunk, or a JTA
+  transaction (standalone, begun by a CDI `@Transactional` interceptor, or through Spring's `JtaTransactionManager`))
+- the statement did not run in an after-commit or after-completion callback (rule SB020 covers those), and a JTA
   synchronization's `beforeCompletion` still runs inside the transaction
 
-Not marked: statements of Spring Batch's job repository on its metadata tables, writes inside a scope without a
+#### Not marked
+
+Statements of Spring Batch's job repository on its metadata tables, writes inside a scope without a
 transaction (`NOT_SUPPORTED`, `SUPPORTS` without an outer transaction), and SELECTs.
 
-Limits: needs the transaction history and the auto-commit mode reported by the driver. Some XA drivers report
+#### Limits
+
+Needs the transaction history and the auto-commit mode reported by the driver. Some XA drivers report
 auto-commit also while their connection takes part in a JTA transaction (PostgreSQL's), so a statement on an XA
-connection in auto-commit counts as inside the transaction there: a forgotten enlistment of an XA connection is not
+connection in auto-commit counts as inside the transaction there. A forgotten enlistment of an XA connection is not
 found. In runs recorded by an earlier version JTA transactions are not judged.
 
 ### Resources
@@ -1147,24 +1178,24 @@ found. In runs recorded by an earlier version JTA transactions are not judged.
 <!-- rule SB013 -->
 ## SB013 @Transactional did not apply
 
-Severity: Major. Type: Reliability. Tags: `transaction`, `spring`, `proxy`. No threshold.
+Area: Transactions. Severity: Major. Type: Reliability. Tags: `transaction`, `spring`, `proxy`. No threshold.
 
 ### Why is this an issue?
 
 Spring applies `@Transactional` through a proxy around the bean. A call that does not go through the proxy runs the
-method without the transaction it asks for: a call on `this` from another method of the same class, a private,
+method without the transaction it asks for. That is a call on `this` from another method of the same class, a private,
 final or static method, or a bean Spring did not proxy. The method then runs without a transaction, or silently
 joins the caller's transaction with the caller's settings, so `REQUIRES_NEW`, `readOnly` or `rollbackFor` on it have
 no effect.
 
 ### How to fix it
 
-Call the method through the proxy: move it to another bean, or inject the bean into itself. Make the method public
+Call the method through the proxy. Move it to another bean, or inject the bean into itself. Make the method public
 and not final.
 
 #### Spring
 
-Noncompliant: self-invocation; the audit entry joins the outer transaction and rolls back with it.
+Noncompliant. Self-invocation. The audit entry joins the outer transaction and rolls back with it.
 
 ```java
 @Service
@@ -1180,7 +1211,7 @@ public class OrderService {
 }
 ```
 
-Compliant: the method lives in another bean and is called through its proxy.
+Compliant. The method lives in another bean and is called through its proxy.
 
 ```java
 @Service
@@ -1190,14 +1221,14 @@ public class AuditService {
 }
 ```
 
-Noncompliant: a private method; Spring's proxy cannot intercept it.
+Noncompliant. A private method. Spring's proxy cannot intercept it.
 
 ```java
 @Transactional
 private void saveAll(List<Order> orders) { orders.forEach(this.orders::save); }
 ```
 
-Compliant: a public method of a Spring bean, called from another bean.
+Compliant. A public method of a Spring bean, called from another bean.
 
 ```java
 @Transactional
@@ -1215,13 +1246,17 @@ statement.
 
 In the editor, an inspection reports a call on `this` of a `@Transactional` method whose settings differ from the
 caller's, in Java and Kotlin, and says when the called method is final, so that no call reaches it through a
-class-based proxy (in Kotlin: not `open` and not opened by the kotlin-spring plugin). It is shown only where JetBrains'
+class-based proxy (in Kotlin, not `open` and not opened by the kotlin-spring plugin). It is shown only where JetBrains'
 own Spring inspection for this is not enabled.
 
-Not marked: methods called through reflection (test runners, frameworks), and methods outside the application's
+#### Not marked
+
+Methods called through reflection (test runners, frameworks), and methods outside the application's
 packages. The agent reports at most 20 bypasses per method.
 
-Limits: needs the transaction history and Spring's transaction interceptor or a CDI one. A method deeper than the 32
+#### Limits
+
+Needs the transaction history and Spring's transaction interceptor or a CDI one. A method deeper than the 32
 application frames kept per statement is not found on its stack.
 
 ### Resources
@@ -1232,22 +1267,22 @@ application frames kept per statement is not found on its stack.
 <!-- rule SB014 -->
 ## SB014 Long transaction
 
-Severity: Major. Type: Performance. Tags: `transaction`, `locking`. Threshold: 5 s (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Transactions. Severity: Major. Type: Performance. Tags: `transaction`, `locking`. Threshold: 5 s (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
 The transaction stayed open for a long time. It held a connection from the pool all that time, and every row it
 wrote stayed locked until the end, so other transactions that touch those rows wait. A write early in a long
-transaction is the worst case: the lock is taken at once and held through all the processing that follows.
+transaction is the worst case, because the lock is taken at once and held through all the processing that follows.
 
 ### How to fix it
 
-Keep transactions short: read and compute outside the transaction, then write in one short transaction. Split long
+Keep transactions short. Read and compute outside the transaction, then write in one short transaction. Split long
 batches into chunks with their own commits, and never wait for a remote call or a user inside a transaction.
 
 #### Spring
 
-Noncompliant: a remote call inside the transaction, after the first write.
+Noncompliant. A remote call inside the transaction, after the first write.
 
 ```java
 @Transactional
@@ -1259,7 +1294,7 @@ public void confirm(long orderId) {
 }
 ```
 
-Compliant: the slow work runs outside, the transaction only writes.
+Compliant. The slow work runs outside, the transaction only writes.
 
 ```java
 public void confirm(long orderId) {
@@ -1272,13 +1307,13 @@ public void confirm(long orderId) {
 
 #### Spring Batch
 
-Noncompliant: one chunk for the whole input.
+Noncompliant. One chunk for the whole input.
 
 ```java
 .<Row, Row>chunk(1_000_000, transactionManager)
 ```
 
-Compliant: a commit every few hundred items.
+Compliant. A commit every few hundred items.
 
 ```java
 .<Row, Row>chunk(500, transactionManager)
@@ -1287,15 +1322,19 @@ Compliant: a commit every few hundred items.
 ### How SQL Blame detects it
 
 SQL Blame marks every statement of a transaction that lasted at least 5 s, from the start of the scope that
-began it to its commit or rollback; for a connection's own transaction (plain JDBC, MyBatis or jOOQ without Spring)
+began it to its commit or rollback, and for a connection's own transaction (plain JDBC, MyBatis or jOOQ without Spring)
 from its first statement to `commit()` or `rollback()`. When the transaction wrote, the issue says how long the rows
 of its first write stayed locked.
 
-Not marked: test transactions (the test's own transaction lasts as long as the test), scopes without a transaction
+#### Not marked
+
+Test transactions (the test's own transaction lasts as long as the test), scopes without a transaction
 and scopes that joined another transaction (the outermost one is measured), and transactions that started before
 SQL Blame was attached.
 
-Limits: needs the transaction history. The duration includes everything the application did inside the
+#### Limits
+
+Needs the transaction history. The duration includes everything the application did inside the
 transaction, not only database time.
 
 ### Resources
@@ -1306,7 +1345,7 @@ transaction, not only database time.
 <!-- rule SB015 -->
 ## SB015 Write in a read-only transaction
 
-Severity: Minor. Type: Reliability. Tags: `transaction`, `spring`, `read-only`. No threshold.
+Area: Transactions. Severity: Minor. Type: Reliability. Tags: `transaction`, `spring`, `read-only`. No threshold.
 
 ### Why is this an issue?
 
@@ -1321,7 +1360,7 @@ Move the write to a method with a read-write transaction, or remove `readOnly` f
 
 #### Spring
 
-Noncompliant: a read-only method that also records the visit.
+Noncompliant. A read-only method that also records the visit.
 
 ```java
 @Transactional(readOnly = true)
@@ -1332,7 +1371,7 @@ public Product show(long id) {
 }
 ```
 
-Compliant: the write in its own read-write transaction.
+Compliant. The write in its own read-write transaction.
 
 ```java
 @Transactional(readOnly = true)
@@ -1344,13 +1383,13 @@ public void recordVisit(long id) { visits.save(new Visit(products.getReferenceBy
 
 #### JdbcTemplate
 
-Noncompliant: an update in a read-only `TransactionTemplate`.
+Noncompliant. An update in a read-only `TransactionTemplate`.
 
 ```java
 readOnlyTemplate.executeWithoutResult(status -> jdbc.update("update product set views = views + 1 where id = ?", id));
 ```
 
-Compliant: a template without `readOnly` for writes.
+Compliant. A template without `readOnly` for writes.
 
 ```java
 writeTemplate.executeWithoutResult(status -> jdbc.update("update product set views = views + 1 where id = ?", id));
@@ -1361,9 +1400,13 @@ writeTemplate.executeWithoutResult(status -> jdbc.update("update product set vie
 SQL Blame marks an INSERT, UPDATE, DELETE or MERGE that ran in a transaction one of whose scopes (from the one that
 began it down to the statement's own) is declared read-only. The issue names that scope.
 
-Not marked: writes in auto-commit (rule SB012), statements of Spring Batch's job repository, and SELECTs.
+#### Not marked
 
-Limits: needs the transaction history. A failed write is marked too: the failure is often the read-only flag at work.
+Writes in auto-commit (rule SB012), statements of Spring Batch's job repository, and SELECTs.
+
+#### Limits
+
+Needs the transaction history. A failed write is marked too, because the failure is often the read-only flag at work.
 JTA and CDI `@Transactional` declare no read-only flag, so their transactions are never read-only here.
 
 ### Resources
@@ -1374,7 +1417,7 @@ JTA and CDI `@Transactional` declare no read-only flag, so their transactions ar
 <!-- rule SB016 -->
 ## SB016 REQUIRES_NEW in a loop
 
-Severity: Minor. Type: Performance. Tags: `transaction`, `spring`, `connection-pool`. Threshold: 10 transactions (default, set in Settings | Tools | SQL Blame | Rules).
+Area: Transactions. Severity: Minor. Type: Performance. Tags: `transaction`, `spring`, `connection-pool`. Threshold: 10 transactions (default, set in Settings | Tools | SQL Blame | Rules).
 
 ### Why is this an issue?
 
@@ -1390,7 +1433,7 @@ its own commit, move the loop out of the outer transaction, so only one connecti
 
 #### Spring
 
-Noncompliant: a new transaction per item inside an outer transaction.
+Noncompliant. A new transaction per item inside an outer transaction.
 
 ```java
 @Transactional
@@ -1401,7 +1444,7 @@ public void importAll(List<Item> items) {
 }
 ```
 
-Compliant: one inner transaction for all entries.
+Compliant. One inner transaction for all entries.
 
 ```java
 @Transactional
@@ -1410,7 +1453,7 @@ public void importAll(List<Item> items) {
 }
 ```
 
-Compliant as well: no outer transaction, one commit per item.
+Compliant as well. No outer transaction, one commit per item.
 
 ```java
 public void importAll(List<Item> items) {
@@ -1421,14 +1464,18 @@ public void importAll(List<Item> items) {
 ### How SQL Blame detects it
 
 SQL Blame counts the scopes that began a new transaction with propagation `REQUIRES_NEW` while an outer transaction
-was suspended, per outer transaction and per place: the `@Transactional` method, or the line of the
-`TransactionTemplate` or manager call. From 10 transactions of them, the statements of all those inner transactions are
+was suspended, per outer transaction and per place (the `@Transactional` method, or the line of the
+`TransactionTemplate` or manager call). From 10 transactions of them, the statements of all those inner transactions are
 marked, also the ones that come later.
 
-Not marked: `REQUIRES_NEW` without an outer transaction, fewer inner transactions than the threshold, and inner
+#### Not marked
+
+`REQUIRES_NEW` without an outer transaction, fewer inner transactions than the threshold, and inner
 transactions from different places.
 
-Limits: needs the transaction history. Inner transactions that ran no statement are counted but have nothing to mark.
+#### Limits
+
+Needs the transaction history. Inner transactions that ran no statement are counted but have nothing to mark.
 
 ### Resources
 
@@ -1438,12 +1485,12 @@ Limits: needs the transaction history. Inner transactions that ran no statement 
 <!-- rule SB017 -->
 ## SB017 Committed despite an exception
 
-Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `exception`. No threshold.
+Area: Transactions. Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `exception`. No threshold.
 
 ### Why is this an issue?
 
 An exception left a `@Transactional` method, yet the transaction committed. By default Spring rolls back only for
-unchecked exceptions (`RuntimeException` and `Error`); a checked exception, or one listed in `noRollbackFor`, lets
+unchecked exceptions (`RuntimeException` and `Error`). A checked exception, or one listed in `noRollbackFor`, lets
 the commit go ahead. The caller sees a failure while the half-done work stays in the database.
 
 ### How to fix it
@@ -1453,7 +1500,7 @@ for every exception with `@EnableTransactionManagement(rollbackOn = RollbackOn.A
 
 #### Spring
 
-Noncompliant: a checked exception after the first write; the order is committed without its lines.
+Noncompliant. A checked exception after the first write. The order is committed without its lines.
 
 ```java
 @Transactional
@@ -1463,21 +1510,21 @@ public void place(Order order) throws StockException {
 }
 ```
 
-Compliant: the rule names the exception.
+Compliant. The rule names the exception.
 
 ```java
 @Transactional(rollbackFor = StockException.class)
 public void place(Order order) throws StockException { ... }
 ```
 
-Noncompliant: `noRollbackFor` on an exception that leaves half the work.
+Noncompliant. `noRollbackFor` on an exception that leaves half the work.
 
 ```java
 @Transactional(noRollbackFor = PaymentDeclinedException.class)
 public void checkout(Cart cart) { ... }
 ```
 
-Compliant: catch the exception where the remaining work is consistent, and roll back otherwise.
+Compliant. Catch the exception where the remaining work is consistent, and roll back otherwise.
 
 ```java
 @Transactional
@@ -1492,14 +1539,18 @@ public void checkout(Cart cart) {
 
 SQL Blame marks every statement of a transaction when an exception left the transactional method that began it,
 the method's rollback rules decided not to roll back for it (the default for a checked exception, or a
-`noRollbackFor` rule; with CDI `@Transactional` a `dontRollbackOn` rule), and the transaction then committed. The issue names the exception, the method and the rule
-that decided.
+`noRollbackFor` rule, or with CDI `@Transactional` a `dontRollbackOn` rule), and the transaction then committed. The
+issue names the exception, the method and the rule that decided.
 
-Not marked: exceptions caught inside the method, including a participant's exception that the outer method caught
+#### Not marked
+
+Exceptions caught inside the method, including a participant's exception that the outer method caught
 (the outer method then ended normally), exceptions that rolled the transaction back, and transactions that rolled
 back for another reason.
 
-Limits: needs the transaction history and Spring's transaction interceptor (or the AspectJ aspect) or a CDI
+#### Limits
+
+Needs the transaction history and Spring's transaction interceptor (or the AspectJ aspect) or a CDI
 `@Transactional` interceptor (`jakarta.transaction` or `javax.transaction`).
 
 ### Resources
@@ -1510,30 +1561,30 @@ Limits: needs the transaction history and Spring's transaction interceptor (or t
 <!-- rule SB018 -->
 ## SB018 Lazy loading after the session closed
 
-Severity: Major. Type: Reliability. Tags: `transaction`, `jpa`, `lazy-loading`. No threshold.
+Area: Hibernate / JPA. Severity: Major. Type: Reliability. Tags: `transaction`, `jpa`, `lazy-loading`. No threshold.
 
 ### Why is this an issue?
 
 The query loaded an entity whose association is lazy. The transaction ended, the persistence context closed, and
-later code touched the association: Hibernate threw `LazyInitializationException` ("could not initialize proxy - no
+later code touched the association. Hibernate threw `LazyInitializationException` ("could not initialize proxy - no
 Session"). The data was never loaded, and the request or job failed far from the place that caused it.
 
 ### How to fix it
 
-Load what the caller needs while the transaction is open: fetch the association with the query, keep the access
+Load what the caller needs while the transaction is open. Fetch the association with the query, keep the access
 inside the transaction, or return a DTO with exactly the needed data. The transaction's tab, opened with Transaction in the
 query detail, shows these options with a snippet built from the run.
 
 #### JPA / Hibernate
 
-Noncompliant: the items are read after the service method returned.
+Noncompliant. The items are read after the service method returned.
 
 ```java
 Order order = orderService.find(id); // @Transactional, ends here
 order.getItems().size();             // LazyInitializationException
 ```
 
-Compliant: fetch the association in the query.
+Compliant. Fetch the association in the query.
 
 ```java
 @Query("select o from Order o join fetch o.items where o.id = :id")
@@ -1542,7 +1593,7 @@ Optional<Order> findWithItems(long id);
 
 #### Spring Data JPA
 
-Compliant: an entity graph on the repository method.
+Compliant. An entity graph on the repository method.
 
 ```java
 @EntityGraph(attributePaths = "items")
@@ -1551,7 +1602,7 @@ Optional<Order> findById(Long id);
 
 #### Spring
 
-Compliant: the access inside the transaction, or a DTO built there.
+Compliant. The access inside the transaction, or a DTO built there.
 
 ```java
 @Transactional(readOnly = true)
@@ -1563,17 +1614,21 @@ public OrderView view(long id) {
 
 ### How SQL Blame detects it
 
-The agent records every `LazyInitializationException` when it is created: the entity or collection role and the line
+The agent records every `LazyInitializationException` when it is created, with the entity or collection role and the line
 of the access. SQL Blame takes the last transaction that ended on the same thread before it and marks the SELECT of
-that transaction that read the owner entity's table: the tables come from Hibernate's own mapping, which the agent
+that transaction that read the owner entity's table. The tables come from Hibernate's own mapping, which the agent
 reads once per session factory, and of several such SELECTs the one with the owner's id among its parameters wins,
 else the last one. Every exception is also listed in the Transactions tab, with or without a marked query.
 
-Not marked: a query when no SELECT of that transaction reads the table; the exception is still listed. When the
+#### Not marked
+
+A query when no SELECT of that transaction reads the table. The exception is still listed. When the
 agent has no mapping yet (after an attach, until Hibernate runs its first insert, update or delete), the table name
 is guessed from the class name in snake case, singular or plural.
 
-Limits: needs the transaction history and Hibernate 5.6 to 7. The agent records at most 1 000 of these exceptions per
+#### Limits
+
+Needs the transaction history and Hibernate 5.6 to 7. The agent records at most 1 000 of these exceptions per
 JVM.
 
 ### Resources
@@ -1584,29 +1639,29 @@ JVM.
 <!-- rule SB019 -->
 ## SB019 Query outside the transaction (Open Session in View)
 
-Severity: Minor. Type: Performance. Tags: `transaction`, `jpa`, `open-in-view`. No threshold.
+Area: Hibernate / JPA. Severity: Minor. Type: Performance. Tags: `transaction`, `jpa`, `open-in-view`. No threshold.
 
 ### Why is this an issue?
 
 Spring Boot enables Open Session in View (`spring.jpa.open-in-view=true`) by default and logs a warning about it. The
 persistence context stays open for the whole web request, so lazy associations still load after the service
-transaction ended: in the controller, the view or the JSON serializer. Each of these loads is a query outside any
+transaction ended, in the controller, the view or the JSON serializer. Each of these loads is a query outside any
 transaction, often one per row (N+1), and it holds a connection until the response is written.
 
 ### How to fix it
 
-Turn Open Session in View off and load what the response needs inside the service transaction: fetch joins, entity
+Turn Open Session in View off and load what the response needs inside the service transaction with fetch joins, entity
 graphs or DTO projections.
 
 #### Spring Boot
 
-Noncompliant: the default.
+Noncompliant. The default.
 
 ```properties
 # spring.jpa.open-in-view not set: true
 ```
 
-Compliant: off, so a missing fetch fails in development instead of querying silently.
+Compliant. Off, so a missing fetch fails in development instead of querying silently.
 
 ```properties
 spring.jpa.open-in-view=false
@@ -1614,7 +1669,7 @@ spring.jpa.open-in-view=false
 
 #### JPA / Hibernate
 
-Noncompliant: the controller serializes a lazy collection after the service returned.
+Noncompliant. The controller serializes a lazy collection after the service returned.
 
 ```java
 @GetMapping("/orders/{id}")
@@ -1623,7 +1678,7 @@ Order order(@PathVariable long id) {
 }
 ```
 
-Compliant: the service returns what the response needs.
+Compliant. The service returns what the response needs.
 
 ```java
 @GetMapping("/orders/{id}")
@@ -1643,10 +1698,14 @@ SQL Blame marks a SELECT when all of these hold:
 
 The issue names the request and the transaction that ended before.
 
-Not marked: queries of the request before its first transaction (a security filter loading the user, for example),
+#### Not marked
+
+Queries of the request before its first transaction (a security filter loading the user, for example),
 queries in requests without Open Session in View, and writes.
 
-Limits: needs the transaction history. Only the transactions started directly in the request are compared (the
+#### Limits
+
+Needs the transaction history. Only the transactions started directly in the request are compared (the
 last 100).
 
 ### Resources
@@ -1657,24 +1716,24 @@ last 100).
 <!-- rule SB020 -->
 ## SB020 Write after commit
 
-Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `events`. No threshold.
+Area: Transactions. Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `events`. No threshold.
 
 ### Why is this an issue?
 
 `afterCommit` and `afterCompletion` callbacks, such as a `@TransactionalEventListener` (default phase
 `AFTER_COMMIT`), run after the transaction has committed or rolled back, while its connection is still bound to the
-thread. A write there joins a transaction that is already over: nothing commits it as part of that transaction. With
-JPA the change is never flushed; with plain JDBC it depends on how the connection is reset afterwards. Either way the
+thread. A write there joins a transaction that is already over, and nothing commits it as part of that transaction. With
+JPA the change is never flushed. With plain JDBC it depends on how the connection is reset afterwards. Either way the
 write is not where the code expects it.
 
 ### How to fix it
 
-Give the write a transaction of its own: `REQUIRES_NEW` on the method the listener calls (or on the listener
+Give the write a transaction of its own with `REQUIRES_NEW` on the method the listener calls (or on the listener
 itself), or write in `BEFORE_COMMIT` when the write belongs to the original transaction.
 
 #### Spring
 
-Noncompliant: the listener saves after the commit without a transaction of its own.
+Noncompliant. The listener saves after the commit without a transaction of its own.
 
 ```java
 @TransactionalEventListener
@@ -1683,7 +1742,7 @@ public void on(OrderPlaced event) {
 }
 ```
 
-Compliant: a new transaction for the write.
+Compliant. A new transaction for the write.
 
 ```java
 @TransactionalEventListener
@@ -1693,7 +1752,7 @@ public void on(OrderPlaced event) {
 }
 ```
 
-Compliant as well: the write is part of the original transaction.
+Compliant as well. The write is part of the original transaction.
 
 ```java
 @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -1709,14 +1768,18 @@ callback began itself (`REQUIRES_NEW`) or after it suspended the finished one (`
 statement in the callback of a `REQUIRES_NEW` transaction that began earlier and has just ended. The issue names the
 phase and the transaction whose callback ran it, and says what became of the write. With auto-commit off, nothing
 commits it. With auto-commit on, it commits on its own outside any transaction, and nothing rolls it back if later
-work fails. Spring Framework 7 with Hibernate 7 gives the second case: the connection is already back in auto-commit
+work fails. Spring Framework 7 with Hibernate 7 gives the second case, because the connection is already back in auto-commit
 when the callbacks run.
 
-Not marked: writes in a transaction the callback began itself or after it suspended the finished one, writes in a JTA
+#### Not marked
+
+Writes in a transaction the callback began itself or after it suspended the finished one, writes in a JTA
 synchronization's `beforeCompletion` (still inside the transaction), and writes on a connection whose auto-commit
 mode is not known.
 
-Limits: needs the transaction history.
+#### Limits
+
+Needs the transaction history.
 
 ### Resources
 
@@ -1726,13 +1789,13 @@ Limits: needs the transaction history.
 <!-- rule SB021 -->
 ## SB021 Unique violation from the flush order
 
-Severity: Major. Type: Reliability. Tags: `transaction`, `jpa`, `flush`. No threshold.
+Area: Hibernate / JPA. Severity: Major. Type: Reliability. Tags: `transaction`, `jpa`, `flush`. No threshold.
 
 ### Why is this an issue?
 
 Hibernate does not run the statements of a flush in the order the code called `persist` and `remove`. It runs
 inserts first, then updates and collection changes, and deletes last. Code that deletes a row and inserts a new one
-with the same unique key in the same transaction therefore fails with a unique violation: the insert reaches the
+with the same unique key in the same transaction therefore fails with a unique violation. The insert reaches the
 database while the old row is still there.
 
 ### How to fix it
@@ -1741,14 +1804,14 @@ Flush the delete before the insert, or update the existing row instead of replac
 
 #### JPA / Hibernate
 
-Noncompliant: replace a row with the same unique code in one flush.
+Noncompliant. Replace a row with the same unique code in one flush.
 
 ```java
 em.remove(oldTag);                 // code = 'sale'
 em.persist(new Tag("sale"));       // INSERT runs before the DELETE: unique violation
 ```
 
-Compliant: send the delete first.
+Compliant. Send the delete first.
 
 ```java
 em.remove(oldTag);
@@ -1756,7 +1819,7 @@ em.flush();                        // DELETE now
 em.persist(new Tag("sale"));
 ```
 
-Compliant as well: change the existing entity.
+Compliant as well. Change the existing entity.
 
 ```java
 oldTag.setLabel(newLabel);         // one UPDATE, no conflict
@@ -1764,14 +1827,14 @@ oldTag.setLabel(newLabel);         // one UPDATE, no conflict
 
 #### Spring Data JPA
 
-Noncompliant: delete and save in one transaction.
+Noncompliant. Delete and save in one transaction.
 
 ```java
 tags.delete(oldTag);
 tags.save(new Tag("sale"));
 ```
 
-Compliant: flush after the delete.
+Compliant. Flush after the delete.
 
 ```java
 tags.delete(oldTag);
@@ -1789,12 +1852,16 @@ SQL Blame marks a statement when all of these hold:
 - the plan of that flush, read from Hibernate's action queue when the flush started, still had deletes on the same
   table (by table name, or by entity when Hibernate did not tell the tables)
 
-This is no guess from the SQL order: the flush plan shows the waiting delete.
+This is no guess from the SQL order. The flush plan shows the waiting delete.
 
-Not marked: other constraint violations, and unique violations without a waiting delete on that table (a real
+#### Not marked
+
+Other constraint violations, and unique violations without a waiting delete on that table (a real
 duplicate).
 
-Limits: needs the transaction history and Hibernate 5.6 to 7.
+#### Limits
+
+Needs the transaction history and Hibernate 5.6 to 7.
 
 ### Resources
 
@@ -1804,12 +1871,12 @@ Limits: needs the transaction history and Hibernate 5.6 to 7.
 <!-- rule SB022 -->
 ## SB022 Write in a task started inside a transaction
 
-Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `async`. No threshold.
+Area: Transactions. Severity: Major. Type: Data safety. Tags: `transaction`, `spring`, `async`. No threshold.
 
 ### Why is this an issue?
 
 An `@Async` method or a task given to a Spring executor runs on another thread. Transactions are bound to a thread,
-so the task does not take part in the transaction it was started in: its writes commit on their own (or in a
+so the task does not take part in the transaction it was started in. Its writes commit on their own (or in a
 transaction of their own), stay when the starting transaction rolls back, and cannot see that transaction's data
 until it commits. A task that starts before the commit may also read rows that are about to change.
 
@@ -1819,7 +1886,7 @@ Start the task after the commit, and give it the data it needs instead of lettin
 
 #### Spring
 
-Noncompliant: the task is handed over inside the transaction.
+Noncompliant. The task is handed over inside the transaction.
 
 ```java
 @Transactional
@@ -1829,7 +1896,7 @@ public void place(Order order) {
 }
 ```
 
-Compliant: publish an event and handle it after the commit.
+Compliant. Publish an event and handle it after the commit.
 
 ```java
 @Transactional
@@ -1845,7 +1912,7 @@ public void on(OrderPlaced placed) { mailer.sendConfirmation(placed.orderId()); 
 
 #### Task executor
 
-Noncompliant: a task submitted inside a transaction writes on its own.
+Noncompliant. A task submitted inside a transaction writes on its own.
 
 ```java
 @Transactional
@@ -1855,7 +1922,7 @@ public void close(long accountId) {
 }
 ```
 
-Compliant: the task runs once the transaction has committed.
+Compliant. The task runs once the transaction has committed.
 
 ```java
 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -1869,11 +1936,15 @@ SQL Blame marks an INSERT, UPDATE, DELETE or MERGE that ran in a task handed ove
 method, or a task given to a Spring task executor or scheduler) when the scope that handed it over was in a
 transaction that had not ended when the task started. The issue names the starting thread and its transaction.
 
-Not marked: tasks started outside a transaction or after it ended, writes in a transaction the task began itself
-(an `@Async` method that is also `@Transactional`: a separate unit of work by design), statements of Spring Batch's
+#### Not marked
+
+Tasks started outside a transaction or after it ended, writes in a transaction the task began itself
+(an `@Async` method that is also `@Transactional`, a separate unit of work by design), statements of Spring Batch's
 job repository, and reads.
 
-Limits: needs the transaction history. Threads started without a Spring executor (`new Thread`,
+#### Limits
+
+Needs the transaction history. Threads started without a Spring executor (`new Thread`,
 `CompletableFuture` on the common pool) are not linked to the starting transaction and stay unmarked. So are tasks
 given directly to a Spring executor that runs them without Spring code on the worker thread:
 `SimpleAsyncTaskExecutor` without a concurrency limit, `ConcurrentTaskExecutor` over a plain JDK executor and
